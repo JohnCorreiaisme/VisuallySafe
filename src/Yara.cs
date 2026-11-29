@@ -17,6 +17,8 @@ namespace VisuallySafe
     class Yara
     {
         readonly string yara, yarac, userDir, compiled;
+        string[] precompiled = new string[0];   // rule files already compiled (*.yarc): no compiler and no plaintext rules needed
+        bool hasSource;
         public bool Ready { get; private set; }
         public string Status { get; private set; }
 
@@ -35,7 +37,11 @@ namespace VisuallySafe
         public void Prepare()
         {
             var user = Directory.GetFiles(userDir, "*.yar").Concat(Directory.GetFiles(userDir, "*.yara")).OrderBy(f => f).ToArray();
-            if (user.Length == 0 || !File.Exists(yara) || !File.Exists(yarac)) { Ready = false; Status = "no rules added"; return; }
+            precompiled = Directory.GetFiles(userDir, "*.yarc").OrderBy(f => f).ToArray();
+            hasSource = user.Length > 0;
+            if (!File.Exists(yara) || (user.Length == 0 && precompiled.Length == 0)) { Ready = false; Status = "no rules added"; return; }
+            if (user.Length == 0) { Ready = true; Status = "your compiled rules are on"; return; }
+            if (!File.Exists(yarac)) { Ready = precompiled.Length > 0; Status = "compiler missing"; return; }
             DateTime newest = user.Select(File.GetLastWriteTimeUtc).Max();
             string stamp = compiled + ".list", list = string.Join("|", user);
             bool fresh = File.Exists(compiled) && File.GetLastWriteTimeUtc(compiled) >= newest && File.Exists(stamp) && File.ReadAllText(stamp) == list;
@@ -44,7 +50,7 @@ namespace VisuallySafe
                 var args = new StringBuilder("-w");
                 foreach (string u in user) args.Append(" \"user:" + u + "\"");
                 string err;
-                if (Run(yarac, args + " \"" + compiled + "\"", 120, out err) != 0) { Ready = false; Status = "your rules have an error"; return; }
+                if (Run(yarac, args + " \"" + compiled + "\"", 120, out err) != 0) { Ready = precompiled.Length > 0; Status = "your rules have an error"; return; }
                 File.WriteAllText(stamp, list);
             }
             Ready = true;
@@ -55,9 +61,13 @@ namespace VisuallySafe
         public YaraHit Scan(string path)
         {
             if (!Ready) return null;
-            string output;
-            if (Run(yara, "-w -m -N -a 20 -C \"" + compiled + "\" \"" + path + "\"", 30, out output) != 0) return null;
             YaraHit best = null;
+            var sets = new System.Collections.Generic.List<string>(precompiled);
+            if (hasSource && File.Exists(compiled)) sets.Add(compiled);
+            foreach (string set in sets)
+            {
+            string output;
+            if (Run(yara, "-w -m -N -a 20 -C \"" + set + "\" \"" + path + "\"", 30, out output) != 0) continue;
             foreach (string line in output.Split('\n'))
             {
                 var m = Regex.Match(line, @"^(\S+)\s+\[(.*)\]\s+");
@@ -68,6 +78,7 @@ namespace VisuallySafe
                 var ds = Regex.Match(m.Groups[2].Value, "\\bdescription\\s*=\\s*\"((?:[^\"\\\\]|\\\\.)*)\"");
                 h.Description = ds.Success ? ds.Groups[1].Value.Replace("\\\"", "\"") : "";
                 if (best == null || h.Score > best.Score) best = h;
+            }
             }
             return best;
         }

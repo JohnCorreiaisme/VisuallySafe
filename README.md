@@ -76,7 +76,7 @@ When a program, script, macro document, shortcut or archive lands in a watched f
    Store app -> Safe.
 3. Online, sending only the hash: Team Cymru Malware Hash Registry (capped at 1.5 s),
    MalwareBazaar (only if you add a free key), CIRCL hashlookup -> Malware or Known good.
-4. Nobody knows it: only if you added your own rules (`%LOCALAPPDATA%\VisuallySafeules\*.yar`), the YARA engine
+4. Nobody knows it: only if you added your own rules (`%LOCALAPPDATA%\VisuallySafe\rules\*.yar`, or the same rules precompiled with `yarac64` as `*.yarc`), the YARA engine
    checks it against them. No rule set is bundled or downloaded. A rule with `score` 80+ in its meta means
    Malware (quarantined); lower means Suspicious.
 5. Still nobody knows it, and it is a program: the offline AI model (`bin\visuallysafe.model`, 1.4 MB)
