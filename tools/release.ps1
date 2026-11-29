@@ -10,7 +10,6 @@ $ver = (Select-Xml -Path VisuallySafe.csproj -XPath "//Version").Node.InnerText
 dotnet build -c Release -o dist\build | Out-Host
 if ($LASTEXITCODE -ne 0) { throw "build failed" }
 Copy-Item bin\visuallysafe.model dist\build\ -Force
-if (Test-Path bin\yara) { Copy-Item bin\yara dist\build\yara -Recurse -Force }
 Copy-Item tools\install.ps1 dist\build\ -Force
 if ($CertThumbprint) {
   $cert = Get-ChildItem Cert:\CurrentUser\My, Cert:\LocalMachine\My | Where-Object Thumbprint -eq $CertThumbprint | Select-Object -First 1

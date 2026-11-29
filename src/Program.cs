@@ -396,7 +396,7 @@ namespace VisuallySafe
                 var log = new System.Text.StringBuilder();
                 Func<int> curl = () =>
                 {
-                    var p = Process.Start(new ProcessStartInfo(netTest, "-s -f -m 20 -L -o NUL https://github.com/YARAHQ/yara-forge/releases/download/20261115/yara-forge-rules-core.zip")
+                    var p = Process.Start(new ProcessStartInfo(netTest, "-s -f -m 20 -L -o NUL https://github.com/JohnCorreiaisme/VisuallySafe/releases/latest")
                     { UseShellExecute = false, CreateNoWindow = true });
                     p.WaitForExit(); return p.ExitCode;
                 };

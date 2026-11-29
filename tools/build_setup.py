@@ -24,14 +24,6 @@ with zipfile.ZipFile(payload, 'w', zipfile.ZIP_DEFLATED, compresslevel=9) as z:
     if os.path.exists(cfg):
         z.write(cfg, 'VisuallySafe.exe.config')
     z.write(os.path.join('bin', 'visuallysafe.model'), 'visuallysafe.model')
-    ydir = os.path.join('bin', 'yara')
-    for dirpath, _, files in os.walk(ydir):
-        for f in [x for x in files if x.endswith('.exe')]:
-            full = os.path.join(dirpath, f)
-            try:
-                z.write(full, os.path.relpath(full, 'bin').replace(os.sep, '/'))
-            except OSError:      # Defender sometimes blocks the rules file (it holds malware signatures); the app downloads fresh rules itself
-                print('skipped (unreadable, likely blocked by Defender):', full)
     z.writestr('version.txt', ver)
 print('payload', round(os.path.getsize(payload) / 1048576, 1), 'MB')
 

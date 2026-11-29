@@ -20,7 +20,7 @@ Works on Windows 10 and Windows 11.
 - **Plain-words reports**: scans starting and finishing, and anything Windows or Visually Safe finds, in everyday words. The family member can get an email.
 - **Twice-a-week check** (Mondays and Thursdays): updates the protection and checks the Desktop and Downloads. It also notices new programs that set themselves to start with Windows.
 - **Optional helper wizard** (can be turned off): ask anything, by typing or speaking. Answers come from an AI you choose that runs on your own PC (LM Studio, Ollama and similar), so nothing is sent to a company.
-- **Extra checks of its own**: file fingerprints against public lists, your own optional YARA rules, and a small on-device model. These are a second opinion, not a replacement for Windows' protection.
+- **Extra checks of its own**: file fingerprints against public lists and a small on-device model. These are a second opinion, not a replacement for Windows' protection.
 
 ## Updates
 
@@ -76,14 +76,11 @@ When a program, script, macro document, shortcut or archive lands in a watched f
    Store app -> Safe.
 3. Online, sending only the hash: Team Cymru Malware Hash Registry (capped at 1.5 s),
    MalwareBazaar (only if you add a free key), CIRCL hashlookup -> Malware or Known good.
-4. Nobody knows it: only if you added your own rules (`%LOCALAPPDATA%\VisuallySafe\rules\*.yar`, or the same rules precompiled with `yarac64` as `*.yarc`), the YARA engine
-   checks it against them. No rule set is bundled or downloaded. A rule with `score` 80+ in its meta means
-   Malware (quarantined); lower means Suspicious.
-5. Still nobody knows it, and it is a program: the offline AI model (`bin\visuallysafe.model`, 1.4 MB)
+4. Nobody knows it, and it is a program: the offline AI model (`bin\visuallysafe.model`, 1.4 MB)
    scores it. 90% or more marks it Suspicious; lower scores are shown in Activity.
    Trained on EMBER 2018: at 90% it caught 78% of unseen malware with 0.73% false alarms on
    the test set, and 0 of 210 real programs on this PC were flagged.
-6. Simple rules (double extension, hidden program, packed contents, Startup folder...)
+5. Simple rules (double extension, hidden program, packed contents, Startup folder...)
    -> Suspicious or Unknown.
 
 Known malware is moved to quarantine (stored scrambled so it cannot run). Suspicious
@@ -164,11 +161,11 @@ edge (program and host name), with blue particles flowing in for downloads and a
 The **deep scan** examines every file in the map (watched folders and everywhere programs were scanned), running
 at the lowest CPU and disk priority, resting three times as long as each file took and pausing while anything
 else is using the processor (above 40 percent); it stops the moment you are back and resumes next time (progress
-is kept in `ledger.tsv`). On top of the normal checks it adds: your own YARA rules (if any) on every file type, the offline AI model on
+is kept in `ledger.tsv`). On top of the normal checks it adds: the offline AI model on
 every program (signed ones need a higher score), program structure checks (packer sections, scrambled sections,
 odd entry points, hidden payloads), NTFS hidden data streams, script behaviour patterns (encoded PowerShell,
 download-and-run, hidden windows, deleting backups), and a look inside zip files and Office files (disguised
-names, macros in macro-free formats, compression bombs, programs inside checked against your block list and YARA).
+names, macros in macro-free formats, compression bombs, programs inside checked against your block list).
 
 When the deep scan has nothing left, and **Defragment the hard drive after the deep scan finishes** is on (needs
 administrator rights; skipped if done in the last 3 days), the saver switches to the classic block map and runs

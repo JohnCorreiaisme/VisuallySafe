@@ -587,7 +587,6 @@ namespace VisuallySafe
             var on = new List<string>();
             if (eng.S.Cloud) on.Add("online");
             if (eng.Ai != null) on.Add("AI");
-            if (eng.Yara.Ready) on.Add("YARA");
             if (on.Count == 0) return "local checks only";
             return (on.Count == 1 ? on[0] : string.Join(", ", on.Take(on.Count - 1)) + " and " + on[on.Count - 1]) + " checks on";
         }
