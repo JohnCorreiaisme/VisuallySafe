@@ -83,7 +83,7 @@ When a program, script, macro document, shortcut or archive lands in a watched f
 5. Simple rules (double extension, hidden program, packed contents, Startup folder...)
    -> Suspicious or Unknown.
 
-Known malware is moved to quarantine (stored with a marker in front so it cannot run; Microsoft Defender can still see what is inside). Suspicious
+Known malware is handed to Microsoft Defender, which quarantines it in its own protected store (Visually Safe never moves or hides files itself). Suspicious
 files only raise an alert.
 
 ## Programs as they start
@@ -243,6 +243,11 @@ website blocklist that edited the hosts file, self-protection and its watchdog t
 the port scanner and device sweep, scrambled quarantine storage, and automatic download-and-run updates. Microsoft Defender already
 covers ransomware and website protection. Kept: the icon badges, the wizard, the scan map, activity, network view, rootkit check
 and the AI helper. Older canary files and `.scr` copies are cleaned up on first start.
+
+## 1.0.97: Defender does the quarantine
+Quarantine is now Microsoft Defender's job. Visually Safe asks Defender to scan the file and, if it is a threat, Defender quarantines it.
+If Defender sees nothing wrong, nothing is moved. No stand-in files are left behind. Files quarantined by older versions can still be
+restored or deleted on the Quarantine page.
 
 ## 1.0.4 additions
 - **Defrag screen saver**: Settings > "shows: defrag only" (or tray > "Start defrag screen saver now", or the Defrag screen saver button). It shows only the classic coloured block map with moving blocks. Registering with Windows installs `VisuallySafeDefrag.scr` next to the exe. Without administrator rights it shows a clearly labelled demo drive.

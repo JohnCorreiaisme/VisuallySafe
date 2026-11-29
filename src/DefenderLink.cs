@@ -210,6 +210,31 @@ namespace VisuallySafe
             return what;
         }
 
+        /// <summary>
+        /// Asks Defender itself to deal with a file: it scans it and, if it is a threat, Defender quarantines it in its own protected store.
+        /// True when the file is gone afterwards. Visually Safe never moves or hides files itself.
+        /// </summary>
+        public static bool Remediate(string path)
+        {
+            string mp = Exe;
+            if (mp == null || !File.Exists(path)) return false;
+            if (!gate.Wait(30000)) return false;
+            try
+            {
+                var psi = new ProcessStartInfo(mp, "-Scan -ScanType 3 -File \"" + path + "\"")
+                { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true, RedirectStandardError = true };
+                using (var p = Process.Start(psi))
+                {
+                    p.StandardOutput.ReadToEndAsync(); p.StandardError.ReadToEndAsync();
+                    if (!p.WaitForExit(60000)) { try { p.Kill(); } catch { } return false; }
+                }
+                for (int i = 0; i < 10 && File.Exists(path); i++) System.Threading.Thread.Sleep(300);     // it can take a moment to disappear
+                return !File.Exists(path);
+            }
+            catch { return false; }
+            finally { gate.Release(); }
+        }
+
         /// <summary>Null when Defender couldn't answer (not installed, turned off, timed out).</summary>
         public static Answer Check(string path)
         {

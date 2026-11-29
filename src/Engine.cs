@@ -182,7 +182,7 @@ namespace VisuallySafe
 
     class Engine : IDisposable
     {
-        public const string Version = "1.0.96";
+        public const string Version = "1.0.97";
         const string EicarSha = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
         const int MaxHistory = 500;
 
@@ -1497,46 +1497,28 @@ namespace VisuallySafe
             }
         }
 
+        // Quarantine is Microsoft Defender's job. Visually Safe only asks it; it does not move, hide or replace files itself.
+        // (Files quarantined by older versions can still be restored or deleted on the Quarantine page.)
         bool DoQuarantine(ScanRecord r)
         {
-            string id = Guid.NewGuid().ToString("N");
-            string dest = Path.Combine(QuarDir, id + ".quar");
-            try
+            if (!S.UseDefender || !DefenderLink.Available)
             {
-                XorCopy(r.FilePath, dest);
-                File.SetAttributes(r.FilePath, FileAttributes.Normal);
-                File.Delete(r.FilePath);
-            }
-            catch (Exception ex)
-            {
-                try { File.Delete(dest); } catch { }
-                r.Detail += " — could not quarantine (" + ex.Message.TrimEnd('.') + ")";
+                r.Detail += " — Microsoft Defender is not available, so nothing was moved";
                 return false;
             }
-            lock (gate)
+            if (!DefenderLink.Remediate(r.FilePath))
             {
-                quarantine.Add(new QuarantineItem { Id = id, OriginalPath = r.FilePath, Sha256 = r.Sha256, Time = DateTime.Now, Reason = r.Detail });
-                SaveQuarantine();
+                r.Detail += " — Microsoft Defender did not quarantine it (it does not see a threat in it), so nothing was changed";
+                return false;
             }
             r.Quarantined = true;
-            WritePlaceholder(r.FilePath, id);
+            r.Detail = "Quarantined by Microsoft Defender · " + r.Detail;
             return true;
         }
 
         // ---- a quarantined file leaves a small stand-in under its old name, so its icon stays (red) and double-clicking it
         //      can't run anything. Scanning the stand-in with Visually Safe re-checks the real file and gives it back only if it is clean now.
         const string PlaceholderMark = "VISUALLYSAFE-QUARANTINED:", OldPlaceholderMark = "TINYGUARD-QUARANTINED:";     // the old one is still read, for files quarantined before the rename
-
-        static void WritePlaceholder(string path, string id)
-        {
-            try
-            {
-                string home = Environment.GetFolderPath(Environment.SpecialFolder.UserProfile).TrimEnd((char)92) + (char)92;
-                if (!path.StartsWith(home, StringComparison.OrdinalIgnoreCase) || File.Exists(path) || Directory.Exists(path)) return;
-                File.WriteAllText(path, PlaceholderMark + id + "\r\nVisually Safe removed this file because it looked dangerous, and keeps the real file locked away.\r\nTo look at it again: right-click this icon and choose \"Scan with Visually Safe\" (or open Visually Safe > Quarantine).\r\n");
-            }
-            catch { }
-        }
 
         /// <summary>The quarantine id if the file is one of our stand-ins, else null.</summary>
         static string PlaceholderId(string path)

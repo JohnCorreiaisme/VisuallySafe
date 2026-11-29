@@ -801,7 +801,7 @@ namespace VisuallySafe
 
             // Right-click a row for the same actions.
             var menu = Menus.Make();
-            var mQuar = new ToolStripMenuItem("Quarantine (lock it away)", null, (s, e) => ActQuarantine());
+            var mQuar = new ToolStripMenuItem("Ask Defender to quarantine it", null, (s, e) => ActQuarantine());
             var mDel = new ToolStripMenuItem("Delete permanently…", null, (s, e) => ActDelete());
             var mSafe = new ToolStripMenuItem("Mark as safe / flag it", null, (s, e) => ActSafe());
             var mShow = new ToolStripMenuItem("Show in folder", null, (s, e) => ActShow());
