@@ -244,6 +244,10 @@ the port scanner and device sweep, scrambled quarantine storage, and automatic d
 covers ransomware and website protection. Kept: the icon badges, the wizard, the scan map, activity, network view, rootkit check
 and the AI helper. Older canary files and `.scr` copies are cleaned up on first start.
 
+## 1.0.98: installs for you only
+
+The installer no longer asks for administrator permission and no longer creates a scheduled task. It installs into your own folder (`%LOCALAPPDATA%\Programs\VisuallySafe`) and starts with Windows through your normal start-up list. If you have an older version in Program Files, remove it first from Windows Settings, then Apps.
+
 ## 1.0.97: Defender does the quarantine
 Quarantine is now Microsoft Defender's job. Visually Safe asks Defender to scan the file and, if it is a threat, Defender quarantines it.
 If Defender sees nothing wrong, nothing is moved. No stand-in files are left behind. Files quarantined by older versions can still be

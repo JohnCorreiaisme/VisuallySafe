@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Runtime.InteropServices;
 using System.Collections.Generic;
 using System.ComponentModel;
@@ -41,8 +41,8 @@ namespace VisuallySafeSetup
 
     static class Installer
     {
-        public static string Dest { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "VisuallySafe"); } }
-        public static string StartMenuLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "Visually Safe.lnk"); } }
+        public static string Dest { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Programs\VisuallySafe"); } }
+        public static string StartMenuLink { get { return Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Programs), "Visually Safe.lnk"); } }
         const string UninstallKey = @"Software\Microsoft\Windows\CurrentVersion\Uninstall\VisuallySafe";
         static readonly string[] ShellRoots = { "*", "Directory", "AllFilesystemObjects", "Drive", "lnkfile", "InternetShortcut" };
 
@@ -86,8 +86,7 @@ namespace VisuallySafeSetup
 
         public static void RemoveLegacy(string keepDest)
         {
-            try { Run("schtasks.exe", "/delete /tn \"TinyGuard\" /f"); Run("schtasks.exe", "/delete /tn \"TinyGuard Watchdog\" /f"); } catch { }
-            try { Registry.LocalMachine.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\TinyGuard", false); } catch { }
+            try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Microsoft\Windows\CurrentVersion\Uninstall\TinyGuard", false); } catch { }
             try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "TinyGuard.lnk")); } catch { }
             string old = LegacyDest;
             if (Directory.Exists(old) && !string.Equals(old.TrimEnd((char)92), (keepDest ?? "").TrimEnd((char)92), StringComparison.OrdinalIgnoreCase))
@@ -148,7 +147,6 @@ namespace VisuallySafeSetup
         {
             try
             {
-                if (!IsAdmin) throw new Exception("this step needs permission");
                 CloseRunning(dest);
                 Directory.CreateDirectory(dest);
                 string root = Path.GetFullPath(dest).TrimEnd('\\') + "\\";
@@ -171,14 +169,12 @@ namespace VisuallySafeSetup
             try { using (var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Run", true)) if (k != null) k.DeleteValue("TinyGuard", false); } catch { }
             foreach (string r in ShellRoots) try { Registry.CurrentUser.DeleteSubKeyTree(@"Software\Classes\" + r + @"\shell\TinyGuardScan", false); } catch { }
                 if (!File.Exists(exe)) throw new Exception("the program file was not unpacked");
-                File.Copy(exe, Path.Combine(dest, "VisuallySafe.scr"), true);                  // the screen saver copies
-                File.Copy(exe, Path.Combine(dest, "VisuallySafeDefrag.scr"), true);
                 File.Copy(Assembly.GetExecutingAssembly().Location, Path.Combine(dest, "VisuallySafeSetup.exe"), true);     // kept so Windows can uninstall it later
                 MakeShortcut(StartMenuLink, exe, dest, "Visually Safe: a helpful antivirus companion");
                 try { File.Delete(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.CommonPrograms), "TinyGuard.lnk")); } catch { }      // the old name
 
                 string ver = PayloadVersion();
-                using (var k = Registry.LocalMachine.CreateSubKey(UninstallKey))
+                using (var k = Registry.CurrentUser.CreateSubKey(UninstallKey))
                 {
                     k.SetValue("DisplayName", "Visually Safe");
                     k.SetValue("DisplayVersion", ver);
@@ -191,10 +187,6 @@ namespace VisuallySafeSetup
                     k.SetValue("NoModify", 1, RegistryValueKind.DWord);
                     k.SetValue("NoRepair", 1, RegistryValueKind.DWord);
                 }
-                // start it when the person logs in, with full rights, without a permission box each time (only when it is the same person who is installing)
-                string me = WindowsIdentity.GetCurrent().Name;
-                if (string.IsNullOrEmpty(user) || string.Equals(user, me, StringComparison.OrdinalIgnoreCase))
-                    Run("schtasks.exe", "/create /tn \"VisuallySafe\" /tr \"\\\"" + exe + "\\\"\" /sc onlogon /rl highest /f");
                 RemoveLegacy(dest);
                 File.WriteAllText(resultFile, "OK");
                 return 0;
@@ -225,13 +217,10 @@ namespace VisuallySafeSetup
         {
             try
             {
-                if (!IsAdmin) throw new Exception("this step needs permission");
                 CloseRunning(dest);
-                Run("schtasks.exe", "/delete /tn \"VisuallySafe\" /f");
-                Run("schtasks.exe", "/delete /tn \"VisuallySafe Watchdog\" /f");
                 RemoveLegacy(null);
                 try { File.Delete(StartMenuLink); } catch { }
-                try { Registry.LocalMachine.DeleteSubKeyTree(UninstallKey, false); } catch { }
+                try { Registry.CurrentUser.DeleteSubKeyTree(UninstallKey, false); } catch { }
                 // this very program lives in the folder, so a second copy of it (from the temp folder) removes the folder once this one has closed
                 string me = Assembly.GetExecutingAssembly().Location;
                 string tmp = Path.Combine(Path.GetTempPath(), "visuallysafe-remove-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".exe");
@@ -333,7 +322,7 @@ namespace VisuallySafeSetup
             try
             {
                 try { File.Delete(resultFile); } catch { }
-                var psi = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, verbArgs) { Verb = "runas", UseShellExecute = true, WindowStyle = ProcessWindowStyle.Hidden };
+                var psi = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location, verbArgs) { UseShellExecute = false, CreateNoWindow = true, WindowStyle = ProcessWindowStyle.Hidden };
                 using (var p = Process.Start(psi)) p.WaitForExit();
                 string r = File.Exists(resultFile) ? File.ReadAllText(resultFile).Trim() : "";
                 return r == "OK" ? null : (r.Length == 0 ? "it did not finish" : r);
@@ -431,26 +420,15 @@ namespace VisuallySafeSetup
         void BuildPermission()
         {
             var p = NewPage();
-            L(p, "Windows will ask for permission", 40, 24, 780, 50, 34, true);
-            L(p, "When you click Install, Windows shows a box like the one below. Please click Yes.", 44, 84, 770, 64, 22, false, Soft);
-            // a picture of the Windows permission box, so nobody is surprised
-            var box = new Panel { Left = 44, Top = 160, Width = 470, Height = 210, BackColor = Color.FromArgb(240, 243, 249), BorderStyle = BorderStyle.FixedSingle };
-            box.Controls.Add(new Label { Text = "User Account Control", Left = 14, Top = 10, Width = 440, Height = 26, Font = F(17, true), ForeColor = Color.FromArgb(40, 60, 120) });
-            box.Controls.Add(new Label { Text = "Do you want to allow this app to make changes to your device?", Left = 14, Top = 46, Width = 440, Height = 60, Font = F(20), ForeColor = Ink });
-            box.Controls.Add(new Label { Text = "Visually Safe Setup", Left = 14, Top = 112, Width = 300, Height = 26, Font = F(17), ForeColor = Soft });
-            var yes = new Label { Text = "Yes", Left = 90, Top = 150, Width = 120, Height = 44, Font = F(22, true), ForeColor = Color.White, BackColor = Blue, TextAlign = ContentAlignment.MiddleCenter };
-            var no = new Label { Text = "No", Left = 250, Top = 150, Width = 120, Height = 44, Font = F(22), ForeColor = Ink, BackColor = Color.FromArgb(205, 208, 216), TextAlign = ContentAlignment.MiddleCenter };
-            box.Controls.AddRange(new Control[] { yes, no });
-            p.Controls.Add(box);
-            L(p, "<  Click Yes", 530, 196, 290, 44, 28, true, Blue);
-            L(p, "Why it asks: Visually Safe goes into the protected Program Files folder, and it needs permission to check files anywhere on the computer and to start when Windows starts. It changes no security settings.", 44, 384, 770, 100, 19, false, Soft);
+            L(p, "Ready to install", 40, 24, 780, 50, 34, true);
+            L(p, "Visually Safe installs for you only, in your own folder. Windows will not ask for an administrator password, and it changes no security settings.", 44, 100, 770, 120, 24, false, Soft);
         }
 
         void BuildWorking()
         {
             var p = NewPage();
             L(p, "Installing…", 40, 24, 780, 50, 34, true);
-            lStatus = L(p, "Waiting for you to click Yes on the Windows box…", 44, 110, 770, 120, 24, false, Soft);
+            lStatus = L(p, "Installing…", 44, 110, 770, 120, 24, false, Soft);
         }
 
         void BuildDone()
@@ -508,7 +486,7 @@ namespace VisuallySafeSetup
         void Install()
         {
             Show(3);
-            lStatus.Text = "Waiting for you to click Yes on the Windows box…";
+            lStatus.Text = "Installing…";
             string name = tName.Text.Trim(), email = tEmail.Text.Trim();
             bool desk = cDesktop.Checked, start = cStart.Checked, wiz = cWizard.Checked;
             string resultFile = Path.Combine(Path.GetTempPath(), "tinyguard-setup-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".txt");
@@ -537,7 +515,7 @@ namespace VisuallySafeSetup
             else if (err == "cancelled")
             {
                 lDoneTitle.Text = "No problem. Nothing was installed.";
-                lDoneBody.Text = "The Windows permission box was closed, or No was clicked, so Windows did not allow the install.\r\n\r\nPress Try again and click Yes when the box appears. If it asks for a password, it needs the password of the person who owns this computer.";
+                lDoneBody.Text = "The install was stopped.\r\n\r\nPress Try again.";
             }
             else
             {
@@ -567,7 +545,7 @@ namespace VisuallySafeSetup
             bClose.Click += (s, e) => Close();
             bGo.Click += (s, e) =>
             {
-                bGo.Enabled = false; lBody.Text = "Waiting for you to click Yes on the Windows box…";
+                bGo.Enabled = false; lBody.Text = "Installing…";
                 string resultFile = Path.Combine(Path.GetTempPath(), "tinyguard-remove-" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".txt");
                 string dest = Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location);
                 Task.Run(() =>
