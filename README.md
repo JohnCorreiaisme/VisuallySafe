@@ -24,7 +24,7 @@ Works on Windows 10 and Windows 11.
 
 ## Updates
 
-From version 1.0.90 on, Visually Safe checks GitHub for a newer release every few hours. If there is one, it downloads the installer, checks it against the fingerprint (SHA-256) published with the release, and shows a big "A new version is ready" window. Nothing is installed until you click **Update now** and say Yes to the Windows permission box. Your settings and history are kept. Turn it off, or check right away, from the tray menu: *Update automatically* and *Check for updates now*.
+From version 1.0.90 on, Visually Safe checks GitHub for a newer release every few hours. If there is one, a big window says so and opens the release page when you click **See the update**. Nothing is downloaded or started by the program itself: you download the installer from the page and run it yourself. Turn the check off, or run it right away, from the tray menu: *Update automatically* and *Check for updates now*.
 
 ## Who answers the wizard
 
@@ -83,7 +83,7 @@ When a program, script, macro document, shortcut or archive lands in a watched f
 5. Simple rules (double extension, hidden program, packed contents, Startup folder...)
    -> Suspicious or Unknown.
 
-Known malware is moved to quarantine (stored scrambled so it cannot run). Suspicious
+Known malware is moved to quarantine (stored with a marker in front so it cannot run; Microsoft Defender can still see what is inside). Suspicious
 files only raise an alert.
 
 ## Programs as they start
@@ -146,35 +146,9 @@ those the AI can only explain what to do by hand.
 ## Screen saver
 
 Settings > Screen saver. **Deep-scan slowly when I'm away** starts a full-screen display when the PC has been idle
-for the time you pick (1 to 30 minutes; not while a game or video is full screen, not on battery). **Use Visually Safe
-as the Windows screen saver** registers `VisuallySafe.scr` (a copy of the exe) in Windows' own screen saver setting
-and remembers what was there before so turning it off puts it back; Windows then decides when it starts (and
-Visually Safe's own idle timer is switched off). **Start screen saver now** and the tray menu start it instantly.
-Moving the mouse or pressing a key ends it.
-
-While it runs: the Scan map fills the screen. The folder being deep-scanned pulses, the file glows with its name,
-and a wave spreads outward along the links to neighbouring folders as the scan goes; folders gain a green aura as
-more of their files are deep-scanned. Behind the graph every live internet connection is an orb around the screen
-edge (program and host name), with blue particles flowing in for downloads and amber ones flowing out for uploads
-(exact per-program speeds when the network monitor is on, otherwise the overall speed shared out).
-
-The **deep scan** examines every file in the map (watched folders and everywhere programs were scanned), running
-at the lowest CPU and disk priority, resting three times as long as each file took and pausing while anything
-else is using the processor (above 40 percent); it stops the moment you are back and resumes next time (progress
-is kept in `ledger.tsv`). On top of the normal checks it adds: the offline AI model on
-every program (signed ones need a higher score), program structure checks (packer sections, scrambled sections,
-odd entry points, hidden payloads), NTFS hidden data streams, script behaviour patterns (encoded PowerShell,
-download-and-run, hidden windows, deleting backups), and a look inside zip files and Office files (disguised
-names, macros in macro-free formats, compression bombs, programs inside checked against your block list).
-
-When the deep scan has nothing left, and **Defragment the hard drive after the deep scan finishes** is on (needs
-administrator rights; skipped if done in the last 3 days), the saver switches to the classic block map and runs
-Windows' own `defrag /O`, which defragments a hard disk and only re-trims a solid-state drive.
-
-**Moving blocks.** On a hard disk the block map is real: every 12 seconds while a defrag runs it re-reads where each file now
-sits, and blocks that moved glide from their old place to the new one. On a solid-state drive (where Windows only trims and
-nothing really moves) it shows an illustration instead, clearly labelled: every file's blocks lift out of the mess and slide
-into order, then scatter and repeat. The Defrag page has a **Preview** button to watch the illustration any time.
+for the time you pick (1 to 30 minutes; not while a game or video is full screen, not on battery). **Start screen saver now**
+and the tray menu start it instantly. Moving the mouse or pressing a key ends it. Visually Safe does not install a
+Windows screen saver file (`.scr`) any more; version 1.0.96 removes the ones older versions made.
 
 ## Defrag page
 
@@ -219,9 +193,7 @@ It is backed by `ledger.tsv`, a record of every file Visually Safe has examined.
 ## Net tools
 
 Health check (adapters, DHCP/gateway/DNS problems, router and internet reachability, DNS servers, captive portal,
-proxy, firewall state), open ports on this PC with the owning program, device finder (ping sweep + ARP of your
-/24), a TCP port scanner (host, IP or CIDR up to /22; top100, ranges or lists; banners; private addresses only
-unless you confirm you may test a public one), ping, traceroute and DNS lookup. Everything is logged to
+proxy, firewall state), open ports on this PC with the owning program, ping, traceroute and DNS lookup. Everything is logged to
 `network-log.txt`; the AI helper's report includes the last network results.
 
 ## Rootkit check
@@ -264,6 +236,13 @@ one SHA-256 per line: `blocklist.txt` and `allowlist.txt`.
 ootkit-test.log`.
 - `--net-test <full path to a curl copy>` (admin): traffic + firewall self-test, `<data>\net-test.log`.
 - `--features <file> [--out <file>]`: write a file's AI features and score.
+
+## 1.0.96: fewer features, fewer false alarms
+Some features looked like malware to security programs, so they were removed: the Shields page (ransomware canary files, the
+website blocklist that edited the hosts file, self-protection and its watchdog task), the Windows screen saver file (`.scr`),
+the port scanner and device sweep, scrambled quarantine storage, and automatic download-and-run updates. Microsoft Defender already
+covers ransomware and website protection. Kept: the icon badges, the wizard, the scan map, activity, network view, rootkit check
+and the AI helper. Older canary files and `.scr` copies are cleaned up on first start.
 
 ## 1.0.4 additions
 - **Defrag screen saver**: Settings > "shows: defrag only" (or tray > "Start defrag screen saver now", or the Defrag screen saver button). It shows only the classic coloured block map with moving blocks. Registering with Windows installs `VisuallySafeDefrag.scr` next to the exe. Without administrator rights it shows a clearly labelled demo drive.

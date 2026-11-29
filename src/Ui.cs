@@ -407,7 +407,7 @@ namespace VisuallySafe
 
     class Sidebar : Painted
     {
-        static readonly string[] Names = { "Status", "Activity", "Network", "Rootkit check", "AI helper", "Scan map", "Net tools", "Defrag", "Quarantine", "Settings", "Shields" };
+        static readonly string[] Names = { "Status", "Activity", "Network", "Rootkit check", "AI helper", "Scan map", "Net tools", "Defrag", "Quarantine", "Settings" };
         public int Selected;
         public bool Badge;
         public GuardState State;
@@ -690,7 +690,7 @@ namespace VisuallySafe
     {
         readonly Engine eng;
         readonly Sidebar side = new Sidebar();
-        readonly Control[] pages = new Control[11];
+        readonly Control[] pages = new Control[10];
         readonly NetToolsView nettools;
         readonly DefragView defrag;
         CheckBox cSaverIdle, cSaverSys, cSaverDefrag;
@@ -885,12 +885,13 @@ namespace VisuallySafe
             cSaverIdle.Width = 400;
             bSaverMinutes = new Btn("after " + eng.S.ScreensaverMinutes + " min  ▾") { Bounds = new Rectangle(436, 166, 130, 30) };
             cSaverSys = Check("Use Visually Safe as the Windows screen saver", 198);
-            cSaverSys.Width = 400;
+            cSaverSys.Width = 400; cSaverSys.Visible = false;     // the Windows screen saver option was removed
             bSaverMode = new Btn(eng.S.SaverMode == "defrag" ? "shows: defrag only  ▾" : "shows: scan, then defrag  ▾") { Bounds = new Rectangle(436, 194, 206, 30) };
             cSaverDefrag = Check("Defragment the hard drive after the deep scan finishes", 224);
             bSaverNow = new Btn("Start screen saver now", true) { Bounds = new Rectangle(28, 252, 190, 32) };
             bDefragNow = new Btn("Defrag screen saver") { Bounds = new Rectangle(226, 252, 170, 32) };
             lSaver = new Label { ForeColor = Theme.Muted, AutoSize = false, Bounds = new Rectangle(404, 258, 238, 22), AutoEllipsis = true };
+            bDefragNow.Visible = false;
             bDefragNow.Click += (s, e) => { if (DefragSaverRequested != null) DefragSaverRequested(); };
             bSaverMode.Click += (s, e) =>
             {
@@ -987,7 +988,6 @@ namespace VisuallySafe
             pages[6] = nettools;
             defrag = new DefragView(eng);
             pages[7] = defrag;
-            pages[10] = new ShieldsView(eng);
 
             foreach (var p in pages) { p.Bounds = new Rectangle(190, 0, 670, 560); p.Visible = false; Controls.Add(p); }
             ResumeLayout(false);

@@ -63,24 +63,11 @@ namespace VisuallySafe
                 if (!Version.TryParse(tag.TrimStart('v', 'V'), out v) || !Version.TryParse(Engine.Version, out cur)) return;
                 if (v <= cur) { if (manual) Say("Visually Safe is up to date (version " + Engine.Version + ")."); return; }
 
-                string dir = Path.Combine(Path.GetTempPath(), "VisuallySafe-update");
-                Directory.CreateDirectory(dir);
-                string path = Path.Combine(dir, name);
-                if (!File.Exists(path) || !Hash(path).Equals(sha, StringComparison.OrdinalIgnoreCase))
-                {
-                    byte[] data;
-                    using (var http = Http()) { http.Timeout = TimeSpan.FromMinutes(3); data = http.GetByteArrayAsync(url).GetAwaiter().GetResult(); }
-                    string tmp = path + ".part";
-                    File.WriteAllBytes(tmp, data);
-                    if (!Hash(tmp).Equals(sha, StringComparison.OrdinalIgnoreCase)) { try { File.Delete(tmp); } catch { } if (manual) Say("The update did not download correctly, so nothing was changed."); return; }
-                    if (File.Exists(path)) File.Delete(path);
-                    File.Move(tmp, path);
-                }
                 string notes = Notes(body);
                 ui.BeginInvoke(new Action(() =>
                 {
                     if (open != null && !open.IsDisposed) return;
-                    open = new UpdatePrompt(v.ToString(), notes, path, sha);
+                    open = new UpdatePrompt(v.ToString(), notes);
                     open.Show();
                 }));
             }
@@ -111,37 +98,9 @@ namespace VisuallySafe
                 string n = Convert.ToString(a["name"]), u = Convert.ToString(a["browser_download_url"]);
                 if (!Regex.IsMatch(n, @"^VisuallySafeSetup-[0-9.]+\.exe$") || !u.StartsWith(DownloadPrefix, StringComparison.Ordinal)) continue;
                 name = n; url = u;
-                string dg = a.ContainsKey("digest") ? Convert.ToString(a["digest"]) : "";
-                if (dg.StartsWith("sha256:", StringComparison.OrdinalIgnoreCase)) sha = dg.Substring(7);
-                else { var m = Regex.Match(body, "SHA-256 of " + Regex.Escape(n) + @":\s*([0-9a-fA-F]{64})"); if (m.Success) sha = m.Groups[1].Value; }
-                return sha.Length == 64;       // without a fingerprint to check against, nothing is downloaded
+                return true;       // nothing is downloaded: the update window only opens the release page
             }
             return false;
-        }
-
-        static string Hash(string file)
-        {
-            using (var s = File.OpenRead(file)) return HashOf(s);
-        }
-
-        internal static string HashOf(Stream s)
-        {
-            using (var h = SHA256.Create()) return string.Concat(h.ComputeHash(s).Select(b => b.ToString("x2")));
-        }
-
-        // The checked installer stays open (others may read and run it, nobody may change, replace or delete it) until Visually Safe closes.
-        // The installer asks Windows for permission and starts itself again from this same file, so it must not be swappable in between.
-        static FileStream held;
-
-        /// <summary>Checks the installer once more and starts it. False if it no longer matches its published fingerprint.</summary>
-        internal static bool StartInstaller(string path, string sha)
-        {
-            var fs = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.Read);
-            if (!HashOf(fs).Equals(sha, StringComparison.OrdinalIgnoreCase)) { fs.Dispose(); try { File.Delete(path); } catch { } return false; }
-            if (held != null) try { held.Dispose(); } catch { }
-            held = fs;
-            Process.Start(new ProcessStartInfo(path, "--update") { UseShellExecute = true });
-            return true;
         }
 
         /// <summary>A few plain lines from the release notes: the bullet points, without markdown.</summary>
@@ -164,14 +123,14 @@ namespace VisuallySafe
     /// <summary>The window offering the update: big text, one clear button.</summary>
     class UpdatePrompt : Form
     {
-        readonly string version, notes, path, sha;
-        readonly Btn go = new Btn("Update now", true), later = new Btn("Not now");
+        readonly string version, notes;
+        readonly Btn go = new Btn("See the update", true), later = new Btn("Not now");
 
         static int S(int v) { return (int)Math.Round(v * Theme.K); }
 
-        public UpdatePrompt(string version, string notes, string path, string sha)
+        public UpdatePrompt(string version, string notes)
         {
-            this.version = version; this.notes = notes; this.path = path; this.sha = sha;
+            this.version = version; this.notes = notes;
             Text = "Visually Safe update"; Icon = Theme.AppIcon();
             ClientSize = new Size(S(680), S(420));
             StartPosition = FormStartPosition.CenterScreen; FormBorderStyle = FormBorderStyle.FixedSingle; MaximizeBox = false; MinimizeBox = false;
@@ -179,12 +138,7 @@ namespace VisuallySafe
             go.Bounds = new Rectangle(S(300), S(346), S(200), S(50)); later.Bounds = new Rectangle(S(512), S(346), S(140), S(50));
             go.Click += (s, e) =>
             {
-                try
-                {
-                    if (!UpdateCheck.StartInstaller(path, sha))
-                        MessageBox.Show(this, "The downloaded update was changed after it was checked, so it was not started. Visually Safe will download it again later.", "Visually Safe");
-                }
-                catch { }
+                try { Process.Start(new ProcessStartInfo("https://github.com/JohnCorreiaisme/VisuallySafe/releases/latest") { UseShellExecute = true }); } catch { }
                 Close();
             };
             later.Click += (s, e) => Close();
@@ -194,7 +148,7 @@ namespace VisuallySafe
         /// <summary>Developer check: draws the window to a picture (--update-shot out.png).</summary>
         public static void Snap(string file)
         {
-            using (var f = new UpdatePrompt("1.0.90", UpdateCheck.Notes("- Bigger text in the wizard." + (char)10 + "- Updates itself from GitHub."), "x", ""))
+            using (var f = new UpdatePrompt("1.0.90", UpdateCheck.Notes("- Bigger text in the wizard." + (char)10 + "- Updates itself from GitHub.")))
             {
                 f.Opacity = 0; f.ShowInTaskbar = false; f.Show(); Application.DoEvents();
                 using (var bmp = new Bitmap(f.ClientSize.Width, f.ClientSize.Height))
@@ -209,10 +163,10 @@ namespace VisuallySafe
             var g = e.Graphics; g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             Theme.DrawShield(g, new RectangleF(S(30), S(26), S(54), S(62)), GuardState.Protected);
             using (var f = new Font("Segoe UI Semibold", 30f * Theme.K, FontStyle.Regular, GraphicsUnit.Pixel))
-                g.DrawString("A new version is ready", f, Brushes.White, S(100), S(26));
+                g.DrawString("A new version is available", f, Brushes.White, S(100), S(26));
             using (var f = new Font("Segoe UI", 20f * Theme.K, FontStyle.Regular, GraphicsUnit.Pixel))
             {
-                g.DrawString("Visually Safe " + version + " is ready to install. Your settings and history are kept.", f, new SolidBrush(Theme.Text), new RectangleF(S(30), S(108), S(620), S(60)));
+                g.DrawString("Visually Safe " + version + " is available. Open the page, download it and run it. Your settings and history are kept.", f, new SolidBrush(Theme.Text), new RectangleF(S(30), S(108), S(620), S(60)));
                 using (var f2 = new Font("Segoe UI", 17f * Theme.K, FontStyle.Regular, GraphicsUnit.Pixel))
                     g.DrawString(notes, f2, new SolidBrush(Theme.Muted), new RectangleF(S(30), S(176), S(620), S(150)));
             }

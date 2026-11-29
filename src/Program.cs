@@ -123,7 +123,12 @@ namespace VisuallySafe
             ui.Start();
             if (show) ShowForm(page);
             if (Admin.IsAdmin) Startup.UpgradeIfAdmin();
-            if (eng.S.SystemSaver) SystemSaver.SyncCopy();
+            if (eng.S.SystemSaver)      // older versions registered a .scr copy as the Windows screen saver: undo that and remove the copies
+            {
+                try { SystemSaver.Disable(eng.S); } catch { }
+                foreach (string scr in new[] { "VisuallySafe.scr", "VisuallySafeDefrag.scr", "TinyGuard.scr", "TinyGuardDefrag.scr" })
+                    try { File.Delete(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, scr)); } catch { }
+            }
             hot = new HotKeyWindow(); hot.Pressed += () => ScanSelection();
             Helper.Start(eng);
             SelfUpdateForm.RestartRequested += () => Quit();
@@ -259,7 +264,6 @@ namespace VisuallySafe
 
         void Quit()
         {
-            SelfGuard.MarkUserExit(eng.DataDir);
             // Disappear at once, clean up in the background for at most 2.5 s, then leave for good.
             // (Stopping the Windows network trace and the file watchers can take a few seconds.)
             var t0 = DateTime.Now;
@@ -369,7 +373,6 @@ namespace VisuallySafe
                 try { File.AppendAllText(Path.Combine(dataDir, "agent-actions.log"), DateTime.Now.ToString("s") + " " + sw + " " + target + " -> " + msg + Environment.NewLine); } catch { }
                 return msg.StartsWith("OK") ? 0 : 1;
             }
-            if (Array.IndexOf(args, "--watchdog") >= 0) return SelfGuard.WatchdogRun(dataDir);     // from the scheduled task: bring Visually Safe back if it was killed
             AppDomain.CurrentDomain.UnhandledException += (s, e) => logCrash("unhandled", e.ExceptionObject);
             Application.ThreadException += (s, e) => logCrash("ui", e.Exception);
             Application.SetUnhandledExceptionMode(UnhandledExceptionMode.CatchException);
@@ -915,27 +918,6 @@ namespace VisuallySafe
                 File.WriteAllText(Arg(args, "--multi-scan-test"), lg.ToString());
                 return 0;
             }
-            if (Arg(args, "--shield-test") != null)   // developer aid: run the ransomware simulation, the list parsers and the feed parser
-            {
-                var lg = new System.Text.StringBuilder();
-                string tmp = Path.Combine(Path.GetTempPath(), "tg-shield-" + Guid.NewGuid().ToString("N").Substring(0, 6)); Directory.CreateDirectory(tmp);
-                Environment.SetEnvironmentVariable("VISUALLYSAFE_NOSHIELDS", "1");
-                using (var e5 = new Engine(Path.Combine(tmp, "data")))
-                {
-                    lg.AppendLine("ransomware simulation: " + RansomShield.SelfTest(e5.Shield, e5));
-                    var dom = WebShield.ParseList("# c\n0.0.0.0 evil-example.com\n127.0.0.1 bad.example.net # x\nphish.example.org\n10.0.0.1\n0.0.0.0 microsoft.com\n0.0.0.0 login.microsoft.com\nnot a domain\n");
-                    lg.AppendLine("list parser: " + (dom.Count == 3 && dom.Contains("evil-example.com") && dom.Contains("bad.example.net") && dom.Contains("phish.example.org") ? "PASS" : "FAIL " + string.Join(",", dom)));
-                    int added; string hash1 = new string('a', 64), hash2 = new string('b', 64);
-                    string err = HashFeed.Apply(e5, "{\"query_status\":\"ok\",\"data\":[{\"sha256_hash\":\"" + hash1 + "\"},{\"sha256_hash\":\"" + hash2 + "\"},{\"sha256_hash\":\"short\"}]}", out added);
-                    lg.AppendLine("hash feed parser: " + (err == null && added == 2 && e5.IsBlockedHash(hash1) ? "PASS" : "FAIL " + err + " " + added));
-                    var junk = new byte[4096]; new Random(1).NextBytes(junk); string jp = Path.Combine(tmp, "x.docx"); File.WriteAllBytes(jp, junk);
-                    string tp = Path.Combine(tmp, "y.txt"); File.WriteAllText(tp, string.Join(" ", System.Linq.Enumerable.Range(0, 400).Select(x => "w" + x)));
-                    lg.AppendLine("encryption detector: " + (RansomShield.LooksEncrypted(jp) && !RansomShield.LooksEncrypted(tp) ? "PASS" : "FAIL"));
-                }
-                try { Directory.Delete(tmp, true); } catch { }
-                File.WriteAllText(Arg(args, "--shield-test"), lg.ToString());
-                return 0;
-            }
             if (Arg(args, "--quarantine-test") != null)   // developer aid: quarantine a test file, check the stand-in is left, scan it again
             {
                 var lg = new System.Text.StringBuilder();
@@ -1002,8 +984,8 @@ namespace VisuallySafe
                 using (var f = new MainForm(eng) { ReallyClose = true })
                 {
                     f.Show();
-                    string[] names = { "status", "activity", "network", "rootkit", "assistant", "map", "nettools", "defrag", "quarantine", "settings", "shields" };
-                    for (int i = 0; i < 11; i++)
+                    string[] names = { "status", "activity", "network", "rootkit", "assistant", "map", "nettools", "defrag", "quarantine", "settings" };
+                    for (int i = 0; i < 10; i++)
                     {
                         if (i == 0 && Environment.GetEnvironmentVariable("VISUALLYSAFE_SCANDEMO") == "1")
                         { eng.QuickScan(); System.Threading.Thread.Sleep(4000); }   // developer aid: show a scan in progress
@@ -1025,14 +1007,6 @@ namespace VisuallySafe
                             var sbd = new System.Text.StringBuilder();
                             Action<Control, int> walk = null;
                             walk = (c, d) => { foreach (Control ch in c.Controls) { if (c is AssistantView || ch is AssistantView) sbd.AppendLine(new string(' ', d) + ch.GetType().Name + " " + ch.Bounds + " vis=" + ch.Visible + " text=" + (ch.Text.Length > 30 ? ch.Text.Substring(0, 30) : ch.Text)); walk(ch, d + 1); } };
-                            walk(f, 0);
-                            File.WriteAllText(Path.Combine(shot, "dump.txt"), sbd.ToString());
-                        }
-                        if (i == 10 && Environment.GetEnvironmentVariable("VISUALLYSAFE_DUMP") == "2")
-                        {
-                            var sbd = new System.Text.StringBuilder();
-                            Action<Control, int> walk = null;
-                            walk = (c, d) => { foreach (Control ch in c.Controls) { if (c is ShieldsView || d > 0) sbd.AppendLine(new string(' ', d) + ch.GetType().Name + " " + ch.Bounds + " vis=" + ch.Visible + " text=" + (ch.Text.Length > 30 ? ch.Text.Substring(0, 30) : ch.Text)); if (d == 0 && !(ch is ShieldsView)) continue; walk(ch, d + 1); } };
                             walk(f, 0);
                             File.WriteAllText(Path.Combine(shot, "dump.txt"), sbd.ToString());
                         }

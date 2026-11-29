@@ -182,7 +182,7 @@ namespace VisuallySafe
 
     class Engine : IDisposable
     {
-        public const string Version = "1.0.95";
+        public const string Version = "1.0.96";
         const string EicarSha = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
         const int MaxHistory = 500;
 
@@ -1470,16 +1470,28 @@ namespace VisuallySafe
 
         // ---------- quarantine ----------
 
+        // Quarantined files are stored as they are, behind a 4-byte marker so they cannot be run by accident, and Microsoft Defender
+        // can still see (and deal with) what is inside. Files quarantined by older versions were scrambled; those are still read back correctly.
+        static readonly byte[] QuarMagic = { (byte)'V', (byte)'S', (byte)'Q', (byte)'1' };
+
         static void XorCopy(string from, string to)
         {
-            // Stored scrambled so a quarantined file can't be run by accident.
+            bool storing = to.EndsWith(".quar", StringComparison.OrdinalIgnoreCase);
             using (var a = new FileStream(from, FileMode.Open, FileAccess.Read, FileShare.Read | FileShare.Delete))
             using (var b = new FileStream(to, FileMode.CreateNew, FileAccess.Write))
             {
+                bool scrambled = false;
+                if (storing) b.Write(QuarMagic, 0, 4);
+                else
+                {
+                    var head = new byte[4]; int got = a.Read(head, 0, 4);
+                    if (got == 4 && head.SequenceEqual(QuarMagic)) { }
+                    else { a.Position = 0; scrambled = true; }      // an older, scrambled file
+                }
                 var buf = new byte[1 << 16]; int n;
                 while ((n = a.Read(buf, 0, buf.Length)) > 0)
                 {
-                    for (int i = 0; i < n; i++) buf[i] ^= 0x5A;
+                    if (scrambled) for (int i = 0; i < n; i++) buf[i] ^= 0x5A;
                     b.Write(buf, 0, n);
                 }
             }

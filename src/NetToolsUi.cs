@@ -63,6 +63,7 @@ namespace VisuallySafe
             bCopy.Bounds = new Rectangle(28, 498, 132, 36);
             var note = new Label { Text = "Only scan networks and devices you own or may test.", ForeColor = Theme.Grey, AutoSize = false, Bounds = new Rectangle(170, 498, 472, 36), TextAlign = ContentAlignment.MiddleRight };
 
+            bScan.Visible = false; tPorts.Visible = false; bDevices.Visible = false;     // port scan and device sweep were removed
             bScan.Click += (s, e) => DoScan();
             bPing.Click += (s, e) => tools.RunPing(tTarget.Text);
             bTrace.Click += (s, e) => tools.RunTrace(tTarget.Text);

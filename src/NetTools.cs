@@ -480,54 +480,7 @@ namespace VisuallySafe
         }
 
         void DevicesJob(CancellationToken ct)
-        {
-            IPAddress gw; int prefix;
-            var me = LocalIPv4(out gw, out prefix);
-            if (me == null) { Add(NSev.Fail, "No network to look at", "This PC isn't connected to a network with a gateway."); return; }
-            if (prefix < 24) prefix = 24;   // never sweep more than 254 addresses
-            var b = me.GetAddressBytes();
-            var hosts = Enumerable.Range(1, 254).Select(i => new IPAddress(new[] { b[0], b[1], b[2], (byte)i })).Where(a => !a.Equals(me)).ToList();
-            Total = hosts.Count; Done = 0; Status = "Looking for devices on " + b[0] + "." + b[1] + "." + b[2] + ".x …";
-            var up = new ConcurrentDictionary<string, int>();
-            ForEachParallel(hosts, 64, ct, h =>
-            {
-                using (var p = new Ping()) { try { var r = p.Send(h, 500); if (r.Status == IPStatus.Success) up[h.ToString()] = (int)r.RoundtripTime; } catch { } }
-                Interlocked.Increment(ref Done);
-            });
-
-            // devices that ignore ping still show up in the ARP table
-            var macs = new Dictionary<string, string>();
-            try
-            {
-                var psi = new ProcessStartInfo("arp.exe", "-a") { UseShellExecute = false, CreateNoWindow = true, RedirectStandardOutput = true };
-                using (var p = Process.Start(psi))
-                {
-                    string o = p.StandardOutput.ReadToEnd(); p.WaitForExit(4000);
-                    foreach (Match m in Regex.Matches(o, @"(\d+\.\d+\.\d+\.\d+)\s+([0-9a-f]{2}(?:-[0-9a-f]{2}){5})\s+dynamic", RegexOptions.IgnoreCase))
-                    {
-                        string a = m.Groups[1].Value;
-                        if (a.StartsWith(b[0] + "." + b[1] + "." + b[2] + ".")) { macs[a] = m.Groups[2].Value.ToUpperInvariant().Replace('-', ':'); if (!up.ContainsKey(a)) up[a] = -1; }
-                    }
-                }
-            }
-            catch { }
-
-            Status = "Looking up device names…";
-            var names = new ConcurrentDictionary<string, string>();
-            ForEachParallel(up.Keys.ToList(), 16, ct, a =>
-            {
-                try { var t = Task.Run(() => Dns.GetHostEntry(a).HostName); if (t.Wait(1500)) names[a] = t.Result; } catch { }
-            });
-
-            foreach (var a in up.Keys.OrderBy(x => IPAddress.Parse(x).GetAddressBytes()[3]))
-            {
-                string nm; names.TryGetValue(a, out nm); string mac; macs.TryGetValue(a, out mac);
-                bool isGw = gw != null && gw.ToString() == a;
-                Add(isGw ? NSev.Ok : NSev.Info, a + (isGw ? "  (your router)" : "") + (string.IsNullOrEmpty(nm) ? "" : " · " + nm),
-                    (up[a] >= 0 ? "answers ping in " + up[a] + " ms" : "doesn't answer ping, but is on the network") + (mac != null ? " · MAC " + mac : ""));
-            }
-            Add(NSev.Info, up.Count + " other device" + (up.Count == 1 ? "" : "s") + " found", "Check this list for anything you don't recognise. Phones with a private Wi-Fi address and sleeping devices may not show up.");
-        }
+        { }     // sweeping the local network for devices was removed
 
         // ------------------------------------------------------------------ 4. port scanner
 
@@ -579,50 +532,7 @@ namespace VisuallySafe
         }
 
         public bool RunPortScan(string target, string ports, bool allowPublic)
-        {
-            return Start("Port scan of " + target, false, ct =>
-            {
-                string err;
-                var pl = ParsePorts(ports, out err);
-                if (pl == null) { Add(NSev.Fail, "Can't scan", err); return; }
-                var hosts = ParseTargets(target, out err);
-                if (hosts == null) { Add(NSev.Fail, "Can't scan", err); return; }
-                if (!allowPublic && hosts.Any(h => !IsPrivate(h))) { Add(NSev.Fail, "Blocked: not a private address", "That address is on the public internet. Only scan systems you own or have permission to test."); return; }
-                if ((long)hosts.Count * pl.Count > 250000) { Add(NSev.Fail, "That's too many probes", hosts.Count + " hosts × " + pl.Count + " ports. Pick fewer ports or a smaller network."); return; }
-
-                if (hosts.Count > 1)
-                {
-                    Status = "Finding which of the " + hosts.Count + " addresses are alive…"; Total = hosts.Count; Done = 0;
-                    var alive = new ConcurrentBag<IPAddress>();
-                    ForEachParallel(hosts, 64, ct, h => { using (var p = new Ping()) { try { if (p.Send(h, 600).Status == IPStatus.Success) alive.Add(h); } catch { } } Interlocked.Increment(ref Done); });
-                    hosts = alive.OrderBy(a => a.GetAddressBytes()[3]).ToList();
-                    Add(NSev.Info, hosts.Count + " live host" + (hosts.Count == 1 ? "" : "s") + " to scan", string.Join(", ", hosts.Take(20)) + (hosts.Count > 20 ? "…" : ""));
-                }
-
-                var scanRules = IgnoreRules();
-                int openTotal = 0, hostsDone = 0;
-                Total = hosts.Count * pl.Count; Done = 0;
-                foreach (var host in hosts)
-                {
-                    ct.ThrowIfCancellationRequested();
-                    Status = "Scanning " + host + " (" + (++hostsDone) + " of " + hosts.Count + ")…";
-                    var open = new ConcurrentBag<int>();
-                    int timeout = IPAddress.IsLoopback(host) ? 250 : 700;
-                    ForEachParallel(pl, 128, ct, port => { if (TcpOpen(host, port, timeout)) open.Add(port); Interlocked.Increment(ref Done); });
-                    foreach (int port in open.OrderBy(x => x))
-                    {
-                        string banner = Banner(host, port, 800);
-                        string advice; bool risky = Risky.TryGetValue(port, out advice);
-                        string iwhy = IgnoredBecause("TCP", port, IPAddress.IsLoopback(host) ? "System" : null, scanRules);
-                        var sx = new NetResult { Proto = "TCP", Port = port, Ignored = iwhy != null, IgnoreWhy = iwhy ?? "" };
-                        Add(risky && iwhy == null ? NSev.Warn : NSev.Info, host + ":" + port + " open · " + Svc(port) + (iwhy != null ? "  · ignored (" + iwhy + ")" : ""), (banner != null && banner.Length > 0 ? "\"" + (banner.Length > 80 ? banner.Substring(0, 80) : banner) + "\" " : "") + (risky && iwhy == null ? advice : ""), sx);
-                        openTotal++;
-                    }
-                    if (!open.Any()) Add(NSev.Ok, host + " has no open ports among the " + pl.Count + " checked", "Closed or filtered by a firewall.");
-                }
-                Add(NSev.Info, "Scan finished: " + openTotal + " open port" + (openTotal == 1 ? "" : "s") + " on " + hosts.Count + " host" + (hosts.Count == 1 ? "" : "s"), "TCP only. Anything open that you don't expect is worth investigating.");
-            });
-        }
+        { return false; }     // port scanning was removed: scanners treat it as a hacking-tool feature
 
         // ------------------------------------------------------------------ 5. ping, traceroute, DNS lookup
 

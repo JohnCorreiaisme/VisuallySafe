@@ -103,8 +103,7 @@ namespace VisuallySafe
             Wizard.Sync();
             if (c.On)
             {
-                eng.S.ScreensaverIdle = true; eng.S.SystemSaver = true; eng.S.Save();
-                try { SystemSaver.Enable(eng.S, eng.S.ScreensaverMinutes); } catch { }
+                eng.S.ScreensaverIdle = true; eng.S.Save();
             }
         }
 

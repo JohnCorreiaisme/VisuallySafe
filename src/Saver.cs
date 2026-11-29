@@ -314,21 +314,12 @@ namespace VisuallySafe
         public static string ScrPath { get { return ScrPathFor("scan"); } }
 
         /// <summary>Keeps VisuallySafe.scr the same as VisuallySafe.exe (after an update).</summary>
-        public static void SyncCopy()
-        {
-            foreach (string mode in new[] { "scan", "defrag" })
-                try
-                {
-                    string exe = Application.ExecutablePath, scr = ScrPathFor(mode);
-                    if (string.Equals(exe, scr, StringComparison.OrdinalIgnoreCase)) continue;
-                    if (!File.Exists(scr) || new FileInfo(scr).Length != new FileInfo(exe).Length || File.GetLastWriteTimeUtc(scr) < File.GetLastWriteTimeUtc(exe)) File.Copy(exe, scr, true);
-                }
-                catch { }
-        }
+        public static void SyncCopy() { }     // no .scr copies are made any more: scanners treat .scr files as programs
 
         public static void Enable(Settings s, int minutes, string subkey = DesktopKey, bool notify = true)
         {
-            SyncCopy();
+            return;     // registering as the Windows screen saver was removed; the in-app idle saver is still there
+            #pragma warning disable CS0162
             using (var k = Registry.CurrentUser.CreateSubKey(subkey))
             {
                 if (!s.SystemSaver)
@@ -343,6 +334,7 @@ namespace VisuallySafe
             }
             s.SystemSaver = true; s.Save();
             if (notify) { SystemParametersInfo(0x000F, (uint)(minutes * 60), IntPtr.Zero, 3); SystemParametersInfo(0x0011, 1, IntPtr.Zero, 3); }
+            #pragma warning restore CS0162
         }
 
         public static void Disable(Settings s, string subkey = DesktopKey, bool notify = true)
