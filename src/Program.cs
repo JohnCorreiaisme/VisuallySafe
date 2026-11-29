@@ -996,14 +996,6 @@ namespace VisuallySafe
                 return 0;
             }
 
-            if (Array.IndexOf(args, "--update-rules") >= 0)   // developer aid: run one rule update check, write the result to <data>\update.log
-            {
-                var y = new Yara(AppDomain.CurrentDomain.BaseDirectory, dataDir);
-                bool changed = y.Update();
-                File.WriteAllText(Path.Combine(dataDir, "update.log"), (changed ? "changed: " : "same: ") + y.UpdateStatus + " | now " + y.RulesVersion);
-                return 0;
-            }
-
             if (shot != null)
             {
                 using (var eng = new Engine(dataDir))

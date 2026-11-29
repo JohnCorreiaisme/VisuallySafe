@@ -222,7 +222,6 @@ namespace VisuallySafe
         public readonly NetMonitor Net;   // null unless running as administrator
         readonly ProcWatch procs;
         DateTime yaraChecked = DateTime.MinValue;
-        DateTime nextRulesCheck = DateTime.Now.AddMinutes(2); // never hit the network right at startup
         public const double AiThreshold = 0.9;
         public event Action<ScanRecord> Threat;
         public DateTime PausedUntil = DateTime.MinValue;
@@ -364,13 +363,6 @@ namespace VisuallySafe
                 }
                 if (cacheDirty && (DateTime.Now - lastCacheSave).TotalSeconds > 30) SaveCache();
                 if (ledgerDirty && (DateTime.Now - ledgerSaved).TotalSeconds > 30) SaveLedger();
-                // Look for new YARA rules once a day, only while online checks are allowed.
-                if (S.Cloud && DateTime.Now >= nextRulesCheck && !Yara.Updating
-                    && ((DateTime.Now - new DateTime(S.RulesChecked)).TotalHours >= 24 || !Yara.HasCore))
-                {
-                    nextRulesCheck = DateTime.Now.AddHours(1); // if this attempt fails, retry in an hour
-                    CheckRulesNow();
-                }
             }
             catch { }
         }
@@ -889,27 +881,6 @@ namespace VisuallySafe
                     return fs.ReadByte() == 'M' && fs.ReadByte() == 'Z';
             }
             catch { return false; }
-        }
-
-        public void CheckRulesNow()
-        {
-            if (Yara.Updating) return;
-            Task.Run(() =>
-            {
-                Bump();
-                bool changed = Yara.Update();
-                if (!Yara.UpdateStatus.StartsWith("Couldn't"))
-                {
-                    S.RulesChecked = DateTime.Now.Ticks;
-                    S.Save();
-                }
-                if (changed)
-                {
-                    yaraChecked = DateTime.MinValue;               // scanner recompiles before its next file
-                    queue.Add(new Job { Path = "" }); // ...and wakes up now to do it
-                }
-                Bump();
-            });
         }
 
         void PrepareYara()
