@@ -249,7 +249,7 @@ RULES
             var sb = new StringBuilder();
             sb.AppendLine("VISUALLY SAFE REPORT " + DateTime.Now.ToString("yyyy-MM-dd HH:mm") + " (Visually Safe " + Engine.Version + ", Windows)");
             sb.AppendLine("Protection: " + (e.S.Enabled ? "on" : "OFF") + "; online checks: " + (e.S.Cloud ? "on" : "off") + "; offline AI model: " + (e.Ai != null ? "on" : "missing")
-                          + "; network monitor: " + (c.NetworkOn ? "on" : "off") + "; running as administrator: " + Admin.IsAdmin);
+                          + "; YARA rules " + e.Yara.RulesVersion + "; network monitor: " + (c.NetworkOn ? "on" : "off") + "; running as administrator: " + Admin.IsAdmin);
             sb.AppendLine("Watched folders: " + string.Join(" | ", e.S.Folders));
             if (c.SafeFolders.Count > 0) sb.AppendLine("Safe folders (never checked): " + string.Join(" | ", c.SafeFolders));
 

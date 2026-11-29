@@ -587,6 +587,7 @@ namespace VisuallySafe
             var on = new List<string>();
             if (eng.S.Cloud) on.Add("online");
             if (eng.Ai != null) on.Add("AI");
+            if (eng.Yara.Ready) on.Add("YARA");
             if (on.Count == 0) return "local checks only";
             return (on.Count == 1 ? on[0] : string.Join(", ", on.Take(on.Count - 1)) + " and " + on[on.Count - 1]) + " checks on";
         }
@@ -720,6 +721,7 @@ namespace VisuallySafe
         static string BadgeText(int h) { return h <= 0 ? "scanned badge: off  ▾" : h >= 100000 ? "scanned badge: never expires  ▾" : "scanned badge lasts " + BadgeDialog.Fmt(h) + "  ▾"; }
         readonly ListBox lFolders, lSafe;
         readonly TextBox tKey;
+        readonly Label lRules;
         int seenRevision = -1;
         bool loading;
 
@@ -970,9 +972,13 @@ namespace VisuallySafe
             var sk = new Btn("Save key") { Bounds = new Rectangle(440, 474, 100, 32) };
             sk.Click += (s, e) => { eng.S.MbKey = tKey.Text.Trim(); eng.S.Save(); sk.Text = "Saved"; sk.Invalidate(); };
 
+            lRules = Small("", 514);
+            var bRules = new Btn("Update rules") { Bounds = new Rectangle(522, 508, 120, 30) };
+            bRules.Click += (s, e) => { eng.CheckRulesNow(); RefreshAll(true); };
+            var l5 = lRules;
             var l4 = Small("Visually Safe's files: " + eng.DataDir, 540);
             l4.ForeColor = Theme.Grey;
-            ps.Controls.AddRange(new Control[] { cStartup, cDefender, cCloud, cGlow, cAuto, bBadge, lSv, cSaverIdle, bSaverMinutes, cSaverSys, bSaverMode, cSaverDefrag, bSaverNow, bDefragNow, lSaver, l1, lFolders, a1, r1, l2, lSafe, a2, r2, l3, tKey, sk, l4 });
+            ps.Controls.AddRange(new Control[] { cStartup, cDefender, cCloud, cGlow, cAuto, bBadge, lSv, cSaverIdle, bSaverMinutes, cSaverSys, bSaverMode, cSaverDefrag, bSaverNow, bDefragNow, lSaver, l5, bRules, l1, lFolders, a1, r1, l2, lSafe, a2, r2, l3, tKey, sk, l4 });
             pages[9] = ps;
             network = new NetworkView(eng);
             network.ElevateRequested += () => { if (ElevateRequested != null) ElevateRequested(); };
@@ -1307,6 +1313,10 @@ namespace VisuallySafe
             var dp = eng.Deep;
             lSaver.Text = dp.Total > 0 ? "Deep scan: " + dp.Done.ToString("N0") + " of " + dp.Total.ToString("N0") + ", " + dp.Flagged + " flagged" : "No deep scan has run yet.";
             if (!tKey.Focused) tKey.Text = eng.S.MbKey;
+            string rs = eng.Yara.UpdateStatus;
+            if (rs.Length == 0)
+                rs = eng.S.RulesChecked > 0 ? "checked " + StatusView.When(new DateTime(eng.S.RulesChecked)) : "not checked yet";
+            lRules.Text = "YARA rules " + eng.Yara.RulesVersion + " · " + rs;
             Sync(lFolders, eng.S.Folders);
             Sync(lSafe, eng.S.SafeFolders);
             loading = false;

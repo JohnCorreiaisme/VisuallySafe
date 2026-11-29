@@ -112,7 +112,7 @@ namespace VisuallySafeSetup
 
         public static void CloseRunning(string dest)
         {
-            foreach (string name in new[] { "VisuallySafe", "TinyGuard" })       // the program (and the old name)
+            foreach (string name in new[] { "VisuallySafe", "TinyGuard", "yara64", "yarac64" })       // the program and the scanner tools it starts
                 foreach (var p in Process.GetProcessesByName(name))
                     try
                     {

@@ -44,6 +44,7 @@ namespace VisuallySafe
     {
         public bool Enabled = true, Cloud = true, AutoQuarantine = true, AutoUpdate = true;
         public string MbKey = "";
+        public long RulesChecked;
         public bool ScreensaverIdle, SystemSaver, SaverDefrag = true, ScanGlow = true;
         public int ScreensaverMinutes = 5;
         public string PrevScr = "", PrevActive = "", PrevTimeout = "", SaverMode = "scan";
@@ -107,6 +108,7 @@ namespace VisuallySafe
                     case "mbKey": s.MbKey = Unprotect(v); break;
                     case "folders": s.Folders = Split(v); break;
                     case "safe": s.SafeFolders = Split(v); break;
+                    case "rulesChecked": long.TryParse(v, out s.RulesChecked); break;
                     case "saverIdle": s.ScreensaverIdle = v == "1"; break;
                     case "saverMinutes": int.TryParse(v, out s.ScreensaverMinutes); if (s.ScreensaverMinutes < 1) s.ScreensaverMinutes = 5; break;
                     case "systemSaver": s.SystemSaver = v == "1"; break;
@@ -145,6 +147,7 @@ namespace VisuallySafe
                 "mbKey=" + Protect(MbKey),
                 "folders=" + string.Join("|", Folders),
                 "safe=" + string.Join("|", SafeFolders),
+                "rulesChecked=" + RulesChecked,
                 "saverIdle=" + (ScreensaverIdle ? "1" : "0"),
                 "saverMinutes=" + ScreensaverMinutes,
                 "systemSaver=" + (SystemSaver ? "1" : "0"),
@@ -209,6 +212,7 @@ namespace VisuallySafe
         public readonly string DataDir, QuarDir;
         public readonly Settings S;
         public readonly AiModel Ai;
+        public readonly Yara Yara;
         public readonly RootkitCheck Rootkit;
         public readonly NetTools Tools;
         public readonly DeepScanner Deep;
@@ -217,6 +221,8 @@ namespace VisuallySafe
         readonly ConcurrentQueue<Job> urgent = new ConcurrentQueue<Job>(); // programs starting right now jump the queue
         public readonly NetMonitor Net;   // null unless running as administrator
         readonly ProcWatch procs;
+        DateTime yaraChecked = DateTime.MinValue;
+        DateTime nextRulesCheck = DateTime.Now.AddMinutes(2); // never hit the network right at startup
         public const double AiThreshold = 0.9;
         public event Action<ScanRecord> Threat;
         public DateTime PausedUntil = DateTime.MinValue;
@@ -251,6 +257,7 @@ namespace VisuallySafe
             Directory.CreateDirectory(QuarDir);
             S = Settings.Load(dataDir);
             Ai = AiModel.TryLoad(Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "visuallysafe.model"));
+            Yara = new Yara(AppDomain.CurrentDomain.BaseDirectory, dataDir);
             Rootkit = new RootkitCheck(dataDir) { Hold = () => ScanActive };
             Tools = new NetTools(dataDir);
             Deep = new DeepScanner(this);
@@ -357,6 +364,13 @@ namespace VisuallySafe
                 }
                 if (cacheDirty && (DateTime.Now - lastCacheSave).TotalSeconds > 30) SaveCache();
                 if (ledgerDirty && (DateTime.Now - ledgerSaved).TotalSeconds > 30) SaveLedger();
+                // Look for new YARA rules once a day, only while online checks are allowed.
+                if (S.Cloud && DateTime.Now >= nextRulesCheck && !Yara.Updating
+                    && ((DateTime.Now - new DateTime(S.RulesChecked)).TotalHours >= 24 || !Yara.HasCore))
+                {
+                    nextRulesCheck = DateTime.Now.AddHours(1); // if this attempt fails, retry in an hour
+                    CheckRulesNow();
+                }
             }
             catch { }
         }
@@ -593,7 +607,7 @@ namespace VisuallySafe
         static bool WeakGuess(string detail)
         {
             detail = detail ?? "";
-            return !detail.StartsWith("Flagged by you", StringComparison.OrdinalIgnoreCase)
+            return !detail.StartsWith("YARA rule", StringComparison.OrdinalIgnoreCase) && !detail.StartsWith("Flagged by you", StringComparison.OrdinalIgnoreCase)
                 && detail.IndexOf("Defender suspects", StringComparison.OrdinalIgnoreCase) < 0 && !detail.StartsWith("Microsoft Defender:", StringComparison.OrdinalIgnoreCase)
                 && detail.IndexOf("Listed as malware", StringComparison.OrdinalIgnoreCase) < 0;
         }
@@ -849,7 +863,7 @@ namespace VisuallySafe
         {
             if (IsIgnored(path)) return true;
             if (path.StartsWith(DataDir, StringComparison.OrdinalIgnoreCase)) return true;
-            // Visually Safe's own folder: itself.
+            // Visually Safe's own folder: itself and the YARA engine it starts for every scan.
             if (path.StartsWith(AppDomain.CurrentDomain.BaseDirectory, StringComparison.OrdinalIgnoreCase)) return true;
             // while developing: Visually Safe's own build folders next to the project file (bin, bin_new)
             try
@@ -875,6 +889,35 @@ namespace VisuallySafe
                     return fs.ReadByte() == 'M' && fs.ReadByte() == 'Z';
             }
             catch { return false; }
+        }
+
+        public void CheckRulesNow()
+        {
+            if (Yara.Updating) return;
+            Task.Run(() =>
+            {
+                Bump();
+                bool changed = Yara.Update();
+                if (!Yara.UpdateStatus.StartsWith("Couldn't"))
+                {
+                    S.RulesChecked = DateTime.Now.Ticks;
+                    S.Save();
+                }
+                if (changed)
+                {
+                    yaraChecked = DateTime.MinValue;               // scanner recompiles before its next file
+                    queue.Add(new Job { Path = "" }); // ...and wakes up now to do it
+                }
+                Bump();
+            });
+        }
+
+        void PrepareYara()
+        {
+            // Picks up new or edited rules in the data folder's "rules" subfolder within a minute.
+            try { Yara.Prepare(); } catch { }
+            yaraChecked = DateTime.Now;
+            Bump();
         }
 
         // ---- the light that runs around a file's icon while it is checked (see ScanGlow)
@@ -1019,11 +1062,13 @@ namespace VisuallySafe
 
         void Work()
         {
+            PrepareYara();
             foreach (var next in queue.GetConsumingEnumerable())
             {
                 Job item;
                 if (urgent.TryDequeue(out item)) queue.Add(next); // do the new program first, keep the other job
                 else item = next;
+                if ((DateTime.Now - yaraChecked).TotalSeconds > 60) PrepareYara();
                 // a scan the user asked for comes first: the background scanner waits until those are done (program-start checks still go through)
                 while (Volatile.Read(ref manualPending) > 0 && item.Pid == 0 && !scanCancel) Thread.Sleep(150);
                 busy = true;
@@ -1177,8 +1222,8 @@ namespace VisuallySafe
             if (a == null) return;
             if (!a.Threat)
             {
-                // Visually Safe's own guess (AI or how the file looks) is overruled when Windows' protection finds nothing.
-                if (ownRed || (rec.Verdict == Verdict.Suspicious))
+                // Visually Safe's own guess (AI or how the file looks) is overruled when Windows' protection finds nothing. A YARA rule match stays a warning.
+                if (ownRed || (rec.Verdict == Verdict.Suspicious && !rec.Detail.StartsWith("YARA rule", StringComparison.OrdinalIgnoreCase)))
                 { rec.Detail = "Microsoft Defender: no threat found (Visually Safe's guess was: " + rec.Detail + ")"; rec.Verdict = Verdict.Unknown; }
                 else rec.Detail += " · Microsoft Defender: no threat found";
                 return;
@@ -1319,6 +1364,18 @@ namespace VisuallySafe
                         cache[sha] = new CacheEntry { V = rec.Verdict, Detail = rec.Detail, At = DateTime.Now };
                         cacheDirty = true;
                     }
+            }
+
+            // Nobody vouches for it: check it against the YARA rules (programs and scripts alike).
+            if (rec.Verdict == Verdict.Unknown && Yara.Ready)
+            {
+                YaraHit y = Yara.Scan(path);
+                if (y != null)
+                {
+                    rec.Verdict = y.Score >= 80 ? Verdict.Malicious : Verdict.Suspicious;
+                    rec.Detail = "YARA rule " + y.Rule + (y.Description.Length > 0 ? ": " + y.Description : "");
+                    return;
+                }
             }
 
             // Still nothing: look at how the file presents itself.

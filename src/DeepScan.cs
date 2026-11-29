@@ -183,6 +183,11 @@ namespace VisuallySafe
                                 string sha;
                                 using (var fs = File.OpenRead(tf)) using (var h = SHA256.Create()) sha = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
                                 if (eng.IsBlockedHash(sha)) { severity = 2; why.Add("\"" + Path.GetFileName(name) + "\" inside it is on your block list"); }
+                                else if (eng.Yara.Ready)
+                                {
+                                    var y = eng.Yara.Scan(tf);
+                                    if (y != null) { severity = Math.Max(severity, y.Score >= 80 ? 2 : 1); why.Add("\"" + Path.GetFileName(name) + "\" inside it matches YARA rule " + y.Rule); }
+                                }
                             }
                             catch (InvalidDataException) { encrypted++; }
                             catch { }
@@ -326,6 +331,12 @@ namespace VisuallySafe
 
             bool prog; string streams = DeepChecks.HiddenStreams(path, out prog);
             if (streams != null) raise(prog ? Verdict.Suspicious : v, "hidden data stream " + streams + (prog ? " containing a program" : ""));
+
+            if (eng.Yara.Ready && fi.Length <= 200L * 1024 * 1024)
+            {
+                var y = eng.Yara.Scan(path);
+                if (y != null) raise(y.Score >= 80 ? Verdict.Malicious : Verdict.Suspicious, "YARA rule " + y.Rule + (y.Description.Length > 0 ? " (" + y.Description + ")" : ""));
+            }
 
             if (isPe)
             {
