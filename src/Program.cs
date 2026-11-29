@@ -396,7 +396,7 @@ namespace VisuallySafe
                 var log = new System.Text.StringBuilder();
                 Func<int> curl = () =>
                 {
-                    var p = Process.Start(new ProcessStartInfo(netTest, "-s -f -m 20 -L -o NUL https://github.com/YARAHQ/yara-forge/releases/download/20261115/yara-forge-rules-core.zip")
+                    var p = Process.Start(new ProcessStartInfo(netTest, "-s -f -m 20 -L -o NUL https://github.com/JohnCorreiaisme/VisuallySafe/releases/latest")
                     { UseShellExecute = false, CreateNoWindow = true });
                     p.WaitForExit(); return p.ExitCode;
                 };
@@ -993,14 +993,6 @@ namespace VisuallySafe
                 var sw = Stopwatch.StartNew();
                 string who = Trust.TrustedSigner(trustArg);
                 File.WriteAllText(Path.Combine(dataDir, "trust.log"), (who ?? "not signed") + " | " + sw.ElapsedMilliseconds + " ms");
-                return 0;
-            }
-
-            if (Array.IndexOf(args, "--update-rules") >= 0)   // developer aid: run one rule update check, write the result to <data>\update.log
-            {
-                var y = new Yara(AppDomain.CurrentDomain.BaseDirectory, dataDir);
-                bool changed = y.Update();
-                File.WriteAllText(Path.Combine(dataDir, "update.log"), (changed ? "changed: " : "same: ") + y.UpdateStatus + " | now " + y.RulesVersion);
                 return 0;
             }
 

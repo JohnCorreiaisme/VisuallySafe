@@ -62,7 +62,6 @@ namespace VisuallySafe
             int before = eng.NeedAttention();
             // 1. keep the protection up to date
             string upd = "";
-            try { eng.Yara.Update(); } catch { }
             string def = DefenderLink.UpdateSignatures();
             if (def != null) upd = " I updated my protection" + (def.Length > 0 ? " and Microsoft Defender's" : "") + ".";
             // 2. look at the places people actually use

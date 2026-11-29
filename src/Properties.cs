@@ -91,12 +91,6 @@ namespace VisuallySafe
         {
             string t = text ?? "";
             Func<string, bool> has = pat => Regex.IsMatch(t, pat, RegexOptions.IgnoreCase);
-            var m = Regex.Match(t, @"YARA rule (\w+)", RegexOptions.IgnoreCase);
-            if (m.Success)
-            {
-                Search(p, "what the YARA rule " + m.Groups[1].Value + " detects", "YARA rule " + m.Groups[1].Value + " malware");
-                p.Link("YARA-Forge — the rule collection this rule comes from", "https://github.com/YARAHQ/yara-forge");
-            }
             if (has("pretends to be|double extension")) p.Link("MITRE ATT&CK — why a fake file extension is a malware trick", "https://attack.mitre.org/techniques/T1036/007/");
             if (has("packed or scrambled")) p.Link("MITRE ATT&CK — packed (scrambled) programs and why malware uses them", "https://attack.mitre.org/techniques/T1027/002/");
             if (has("starts automatically|every time Windows starts|startup folder|startup list|startup entry|Startup entry")) p.Link("MITRE ATT&CK — how malware makes itself start with Windows", "https://attack.mitre.org/techniques/T1547/001/");
