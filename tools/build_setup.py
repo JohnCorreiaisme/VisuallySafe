@@ -12,8 +12,12 @@ def run(*cmd):
     if r.returncode != 0:
         sys.exit('failed: ' + ' '.join(cmd))
 
+stage = sys.argv[1] if len(sys.argv) > 1 else 'all'      # 'app' = build the program only, 'installer' = pack what is in bin_new and build the installer (used by the signing workflow)
 ver = re.search(r'<Version>([^<]+)</Version>', open('VisuallySafe.csproj', encoding='utf-8').read()).group(1)
-run('dotnet', 'build', '-c', 'Release', '-o', 'bin_new')
+if stage in ('all', 'app'):
+    run('dotnet', 'build', '-c', 'Release', '-o', 'bin_new')
+if stage == 'app':
+    sys.exit(0)
 
 payload = os.path.join('installer', 'payload.zip')
 if os.path.exists(payload):

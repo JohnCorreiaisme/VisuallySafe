@@ -1,0 +1,95 @@
+# Builds Visually Safe, has SignPath sign the program and then the installer, and attaches the signed
+# installer to the GitHub release. Runs when a version tag (v1.0.99, ...) is pushed, or by hand from the Actions tab.
+#
+# One-time setup (see README, "Code signing policy"):
+#   Secret   SIGNPATH_API_TOKEN          the API token of a SignPath CI user
+#   Variable SIGNPATH_ORGANIZATION_ID    the organization id shown in SignPath
+#   In SignPath: project slug "VisuallySafe", signing policy "release-signing",
+#   artifact configurations "app" (.signpath/app.xml) and "installer" (.signpath/installer.xml)
+name: release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  actions: read          # SignPath reads the uploaded artifact
+
+jobs:
+  build-and-sign:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build the program
+        run: python tools/build_setup.py app
+
+      - name: Upload the unsigned program
+        id: upload-app
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-unsigned
+          path: bin_new/VisuallySafe.exe
+
+      - name: Sign the program
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: VisuallySafe
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: app
+          github-artifact-id: ${{ steps.upload-app.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-app
+
+      - name: Put the signed program into the installer and build it
+        shell: bash
+        run: |
+          cp signed-app/VisuallySafe.exe bin_new/VisuallySafe.exe
+          python tools/build_setup.py installer
+
+      - name: Upload the unsigned installer
+        id: upload-setup
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-unsigned
+          path: dist/VisuallySafeSetup-*.exe
+
+      - name: Sign the installer
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: VisuallySafe
+          signing-policy-slug: release-signing
+          artifact-configuration-slug: installer
+          github-artifact-id: ${{ steps.upload-setup.outputs.artifact-id }}
+          wait-for-completion: true
+          output-artifact-directory: signed-setup
+
+      - name: Keep the signed installer
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer-signed
+          path: signed-setup/VisuallySafeSetup-*.exe
+
+      - name: Attach it to the release
+        if: startsWith(github.ref, 'refs/tags/v')
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          f=$(ls signed-setup/VisuallySafeSetup-*.exe | head -n 1)
+          sum=$(sha256sum "$f" | cut -d' ' -f1)
+          tag="${GITHUB_REF_NAME}"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            gh release upload "$tag" "$f" --clobber
+          else
+            gh release create "$tag" "$f" --title "Visually Safe ${tag#v}" --notes "SHA-256 of $(basename "$f"): \`$sum\`"
+          fi

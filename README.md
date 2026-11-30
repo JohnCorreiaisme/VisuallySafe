@@ -244,6 +244,17 @@ the port scanner and device sweep, scrambled quarantine storage, and automatic d
 covers ransomware and website protection. Kept: the icon badges, the wizard, the scan map, activity, network view, rootkit check
 and the AI helper. Older canary files and `.scr` copies are cleaned up on first start.
 
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org). Releases are built from this repository by the GitHub Actions workflow in `.github/workflows/release.yml`; the program and the installer are then signed by SignPath.
+
+- Owner, reviewer and approver of signing requests: [JohnCorreiaisme](https://github.com/JohnCorreiaisme).
+- Only builds made from the tagged source in this repository are signed.
+
+## Privacy
+
+Visually Safe does not collect or send personal data. Scanning happens on your own computer, with Microsoft Defender. The program contacts github.com only to check whether a newer version exists. Optional helpers that use an AI service run only when you choose them.
+
 ## 1.0.98: installs for you only
 
 The installer no longer asks for administrator permission and no longer creates a scheduled task. It installs into your own folder (`%LOCALAPPDATA%\Programs\VisuallySafe`) and starts with Windows through your normal start-up list. If you have an older version in Program Files, remove it first from Windows Settings, then Apps.
