@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
@@ -182,7 +182,7 @@ namespace VisuallySafe
 
     class Engine : IDisposable
     {
-        public const string Version = "1.0.99";
+        public const string Version = "1.0.100";
         const string EicarSha = "275a021bbfb6489e54d471899f7db9d1663fc695ec2fe2a2c4538aabf651fd0f";
         const int MaxHistory = 500;
 
@@ -1249,6 +1249,21 @@ namespace VisuallySafe
             Record(rec);
         }
 
+        static string selfSha;
+        /// <summary>SHA-256 of the running program, so it does not give itself a grey question mark (matched by content, not by folder).</summary>
+        static string SelfSha()
+        {
+            if (selfSha != null) return selfSha;
+            try
+            {
+                using (var fs = new FileStream(System.Reflection.Assembly.GetExecutingAssembly().Location, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                using (var h = System.Security.Cryptography.SHA256.Create())
+                    selfSha = BitConverter.ToString(h.ComputeHash(fs)).Replace("-", "").ToLowerInvariant();
+            }
+            catch { selfSha = "-"; }
+            return selfSha;
+        }
+
         void Classify(ScanRecord rec, string md5, bool isPe, double entropy)
         {
             string sha = rec.Sha256, path = rec.FilePath;
@@ -1263,6 +1278,7 @@ namespace VisuallySafe
             }
 
             if (allowedHash) { rec.Verdict = Verdict.Clean; rec.Detail = "Marked safe by you"; return; }
+            if (sha == SelfSha()) { rec.Verdict = Verdict.Clean; rec.Detail = "This is Visually Safe itself"; return; }
             if (sha == EicarSha) { rec.Verdict = Verdict.Malicious; rec.Detail = "EICAR test file (a harmless file made for testing antivirus)"; return; }
             if (blockedHash) { rec.Verdict = Verdict.Malicious; rec.Detail = "On your own block list"; return; }
 
