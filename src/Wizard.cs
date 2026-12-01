@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
@@ -725,6 +725,11 @@ namespace VisuallySafe
                 if (Helper.Cfg == null || !Enabled) return;
                 Say("Hello! I am your wizard. I will keep an eye on your computer and tell you what it is doing. Click me any time to ask a question.", false, null);
                 Say(BoxesText(), false, null);
+                Say("If you ever need to reach me, click the Visually Safe icon in the taskbar, open the AI helper page, and click the wizard. I will go away by myself in five minutes, so I am not in your way.", false, null);
+                // after the first greeting he leaves by himself, so he is not walking around the desktop for good (he comes back whenever he is called)
+                var leave = new System.Windows.Forms.Timer { Interval = 5 * 60 * 1000 };
+                leave.Tick += (s, e) => { leave.Stop(); leave.Dispose(); if (!Forced) Dismiss(); };
+                leave.Start();
                 Helper.Cfg.IntroDone = true; try { Helper.Cfg.Save(eng.DataDir); } catch { }
             }
             catch { }
